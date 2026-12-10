@@ -23,3 +23,9 @@ off-chain/.env
 # OS
 .DS_Store
 Thumbs.db
+
+# Local AI / Editor configs
+.cursor/
+.cursorrules
+CLAUDE.md
+AGENTS.md
