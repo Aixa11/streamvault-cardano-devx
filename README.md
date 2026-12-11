@@ -64,3 +64,11 @@ The active network is controlled by a single variable — `CARDANO_NETWORK` in [
 CARDANO_NETWORK=preview
 ```
 To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. Public networks also require a [Demeter](https://demeter.run) API key for that network (`DEMETER_API_KEY`) — set it alongside `CARDANO_NETWORK` in `.env`.
+
+## StreamVault Protocol
+
+StreamVault implements linear streaming and escrow over Plutus V3 UTxOs with cliff support, partial claims, and sender cancellation.
+
+- **Specification:** [`spec/streamvault.md`](spec/streamvault.md)
+- **On-chain validator:** `on-chain/validators/stream_vault.ak`
+- **Off-chain client & helpers:** `off-chain/src/streamVault.ts` (re-exported from `off-chain/src/index.ts`)
