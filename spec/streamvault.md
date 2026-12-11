@@ -1,45 +1,33 @@
-# StreamVault — Especificación Técnica
+# StreamVault — Especificación Técnica del Protocolo (Cardano EUTXO)
 
-## 1. Propósito y modelo EUTXO
-**StreamVault** es un protocolo de pagos programables por *streaming* y *escrow* sobre Cardano (Plutus V3 / EUTXO). Cada *stream* vive en su propio UTxO en la dirección del validador `stream_vault`, evitando contención de estado global y permitiendo retiros parciales progresivos (`Claim`) o liquidación anticipada (`Cancel`) según reglas determinísticas.
+## 1. Modelo EUTXO y Red de Prueba
+- **Red activa de pruebas:** Cardano `preprod` (Network ID `0`)
+- **Script Hash:** `dc7b113225f90905d50ef350f58858d5daef932bda3cff590c708d80`
+- **Script Address (`preprod`):** `addr_test1wrw8kyfjyhusjpw4pme4pavgtr2a4mun90drel6ep3cgmqqqy53xx`
+- **Aislamiento de estado:** cada *stream* vive en su propio UTxO en la dirección del script, evitando contención global de estado y preservando el *datum* y los fondos restantes en salidas continuas.
 
-## 2. Tipos On-Chain (`on-chain/validators/stream_vault.ak`)
+## 2. Estructura del Datum (`StreamDatum`)
+- `sender`: *Payment Key Hash* (28 bytes hex) del remitente que fondea el *stream*.
+- `recipient`: *Payment Key Hash* (28 bytes hex) del destinatario que reclama fondos devengados.
+- `totalAmount`: monto total del *stream* en `lovelace` (`bigint`).
+- `claimedAmount`: monto ya reclamado por el destinatario en `lovelace` (`bigint`).
+- `startTimeMs`: marca de tiempo de inicio del devengo en milisegundos POSIX (`bigint`).
+- `endTimeMs`: marca de tiempo de finalización del devengo en milisegundos POSIX (`bigint`).
+- `cliffTimeMs`: marca de tiempo de *cliff* en milisegundos POSIX (`bigint`).
+- `cancelable`: booleano que indica si el *stream* admite cancelación.
 
-### `StreamDatum`
-| Campo | Tipo Aiken | Descripción |
-| :--- | :--- | :--- |
-| `sender` | `VerificationKeyHash` (`ByteArray`) | Hash de clave de verificación de quien fondea el *stream*. |
-| `recipient` | `VerificationKeyHash` (`ByteArray`) | Hash de clave de verificación de quien cobra el flujo. |
-| `total_amount` | `Int` | Monto total asignado al *stream* en lovelaces. |
-| `claimed_amount` | `Int` | Monto acumulado ya cobrado en lovelaces. |
-| `start_time` | `Int` | Timestamp POSIX (ms) de inicio de devengamiento. |
-| `end_time` | `Int` | Timestamp POSIX (ms) de fin de devengamiento. |
-| `cliff_time` | `Int` | Timestamp POSIX (ms) mínimo antes del cual no se puede cobrar. |
-| `cancelable` | `Bool` | Si es `True`, el `sender` puede cancelar el *stream*. |
+## 3. Reglas de Cálculo Off-Chain / Devengo
+- **Monto devengado (`calculateVestedAmount`):**
+  - Si `nowMs < cliffTimeMs` o `nowMs <= startTimeMs`: `0`.
+  - Si `nowMs >= endTimeMs`: `totalAmount`.
+  - En tramo lineal (`startTimeMs < nowMs < endTimeMs` y `nowMs >= cliffTimeMs`): prorrateo entero sobre `totalAmount` según el avance transcurrido entre `startTimeMs` y `endTimeMs`.
+- **Monto reclamable (`calculateClaimableAmount`):**
+  - `claimable = vested > claimedAmount ? vested - claimedAmount : 0n`.
+  - `remainingAfterFullClaim = totalAmount - (claimedAmount + claimable)`.
+- **Reparto por cancelación (`calculateCancellationSplit`):**
+  - Distribuye el saldo no reclamado del *stream* entre el pago correspondiente al destinatario (`recipientPayout`) y el reembolso al remitente (`senderRefund`) según las reglas de devengo al momento de la cancelación.
 
-### `StreamRedeemer`
-* `Claim { amount: Int }`: Reclama `amount` lovelaces hasta el máximo devengado a `validity_range.lower_bound`.
-* `Cancel`: Cancela el *stream* si `cancelable == True` y está firmado por `sender`.
-
-## 3. Reglas de devengamiento y validación
-Dado un instante `now_ms` extraído del límite inferior finito de `tx.validity_range`:
-* Si `now_ms < cliff_time`: el monto devengado (`vested`) es `0`.
-* Si `now_ms >= end_time` o `end_time <= start_time`: el monto devengado es `total_amount`.
-* En tramo lineal (`start_time <= now_ms < end_time`):
-  `vested = (total_amount * (max(now_ms, start_time) - start_time)) / (end_time - start_time)`.
-
-### Transición `Claim { amount }`
-1. Requiere `amount > 0` y firma de `recipient` en `extra_signatories`.
-2. Exige `claimed_amount + amount <= vested` y `claimed_amount + amount <= total_amount`.
-3. Si `claimed_amount + amount < total_amount`, exige exactamente un output continuo hacia `own_address` con `InlineDatum(StreamDatum { ..datum, claimed_amount: claimed_amount + amount })` y valor en lovelaces `>= locked_lovelace - amount`.
-
-### Transición `Cancel`
-1. Requiere `cancelable == True` y firma de `sender` en `extra_signatories`.
-2. Calcula `max_claimable_now = max(0, vested_now - claimed_amount)` y `refund_to_sender = locked_lovelace - max_claimable_now`.
-3. Verifica pago a `recipient` (`>= max_claimable_now` si `max_claimable_now > 0`) y reembolso a `sender` (`>= refund_to_sender` si `refund_to_sender > 0`).
-
-## 4. Módulo Off-Chain (`off-chain/src/streamVault.ts`)
-Expone los tipos `StreamDatum` y `StreamRedeemer` (`bigint` para montos y *timestamps* en ms), junto con:
-* `getStreamVaultValidator()`, `getStreamVaultScriptHash()`, `getStreamVaultAddress(networkId)` a partir de `bundledBlueprint`.
-* `serializeStreamDatum()`, `deserializeStreamDatum()`, `serializeStreamRedeemer()`.
-* `calculateVestedAmount()`, `calculateClaimableAmount()`, `calculateCancellationSplit()`, `sumLovelace()`.
+## 4. Transacciones y Verificación
+- **Creación (`buildCreateStreamTx`):** bloquea fondos en la dirección del script con su `StreamDatum` asociado.
+- **Reclamo (`buildClaimStreamTx`):** retira los fondos devengados disponibles para el `recipient`.
+- **Cancelación (`buildCancelStreamTx`):** liquida/cancela el *stream* según la configuración `cancelable` y los montos devengados/reclamados.
