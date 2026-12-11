@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StreamVault — Cardano Plutus V3 Streaming Demo</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #131b33;
+      --text: #eef2ff;
+      --muted: #9aa7cc;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --border: #253259;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .container { max-width: 900px; margin: 0 auto; display: grid; gap: 18px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    h1, h2 { margin: 0 0 10px; }
+    .muted { color: var(--muted); font-size: 0.92rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    label { display: grid; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+    input, button { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 0.95rem; }
+    input { background: #0c1326; color: var(--text); }
+    button { background: var(--accent); color: #06101f; font-weight: 700; cursor: pointer; border: none; }
+    button.secondary { background: #1e2a4d; color: var(--text); border: 1px solid var(--border); }
+    button.danger { background: #ef4444; color: #fff; }
+    .bar-wrap { width: 100%; height: 18px; background: #0c1326; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); margin: 10px 0; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--ok)); width: 0%; transition: width 0.2s; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    .log { background: #090e1c; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-family: ui-monospace, monospace; font-size: 0.85rem; max-height: 180px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>StreamVault · Cardano Plutus V3</h1>
+      <p class="muted">Simulador interactivo de vesting lineal, cliff, retiros parciales (Claim) y cancelación determinística (Cancel) en preprod.</p>
+      <div class="grid" style="margin-top: 14px;">
+        <label>Monto total (tADA)
+          <input id="totalAda" type="number" value="100" min="1" step="1" />
+        </label>
+        <label>Cliff (% del tiempo total)
+          <input id="cliffPct" type="number" value="20" min="0" max="90" step="5" />
+        </label>
+        <label>Avance temporal simulado (%)
+          <input id="progressPct" type="range" value="50" min="0" max="100" step="1" />
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Estado del Stream</h2>
+      <div class="bar-wrap"><div id="barFill" class="bar-fill"></div></div>
+      <div class="grid">
+        <div><div class="muted">Devengado (Vested)</div><strong id="vestedOut">0 tADA</strong></div>
+        <div><div class="muted">Ya cobrado (Claimed)</div><strong id="claimedOut">0 tADA</strong></div>
+        <div><div class="muted">Disponible para Claim</div><strong id="claimableOut">0 tADA</strong></div>
+        <div><div class="muted">Si se cancela ahora (Recipient / Sender)</div><strong id="cancelOut">0 / 0 tADA</strong></div>
+      </div>
+      <div class="actions">
+        <button id="claimBtn">Ejecutar Claim disponible</button>
+        <button id="cancelBtn" class="danger">Ejecutar Cancel</button>
+        <button id="resetBtn" class="secondary">Reiniciar stream</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Bitácora de eventos</h2>
+      <div id="log" class="log">Listo para simular.</div>
+    </div>
+  </div>
+
+  <script>
+    const totalAdaEl = document.getElementById("totalAda");
+    const cliffPctEl = document.getElementById("cliffPct");
+    const progressPctEl = document.getElementById("progressPct");
+    const barFillEl = document.getElementById("barFill");
+    const vestedOutEl = document.getElementById("vestedOut");
+    const claimedOutEl = document.getElementById("claimedOut");
+    const claimableOutEl = document.getElementById("claimableOut");
+    const cancelOutEl = document.getElementById("cancelOut");
+    const logEl = document.getElementById("log");
+
+    let claimedAda = 0;
+    let canceled = false;
+
+    function addLog(msg) {
+      const time = new Date().toLocaleTimeString();
+      logEl.innerHTML = `<div>[${time}] ${msg}</div>` + logEl.innerHTML;
+    }
+
+    function compute() {
+      const total = Math.max(0, Number(totalAdaEl.value) || 0);
+      const cliff = Math.min(100, Math.max(0, Number(cliffPctEl.value) || 0));
+      const t = Math.min(100, Math.max(0, Number(progressPctEl.value) || 0));
+
+      let vested = 0;
+      if (t >= 100) {
+        vested = total;
+      } else if (t >= cliff) {
+        vested = Number(((total * t) / 100).toFixed(4));
+      }
+
+      const effectiveClaimed = Math.min(claimedAda, vested);
+      const claimable = canceled ? 0 : Math.max(0, Number((vested - effectiveClaimed).toFixed(4)));
+      const remainingLocked = Math.max(0, Number((total - claimedAda).toFixed(4)));
+      const recipientCancel = Math.min(remainingLocked, claimable);
+      const senderCancel = Math.max(0, Number((remainingLocked - recipientCancel).toFixed(4)));
+
+      barFillEl.style.width = `${t}%`;
+      vestedOutEl.textContent = `${vested.toFixed(2)} tADA`;
+      claimedOutEl.textContent = `${claimedAda.toFixed(2)} tADA`;
+      claimableOutEl.textContent = `${claimable.toFixed(2)} tADA`;
+      cancelOutEl.textContent = `${recipientCancel.toFixed(2)} / ${senderCancel.toFixed(2)} tADA`;
+
+      return { total, vested, claimable, recipientCancel, senderCancel };
+    }
+
+    document.getElementById("claimBtn").addEventListener("click", () => {
+      if (canceled) return addLog("El stream ya fue cancelado.");
+      const { claimable } = compute();
+      if (claimable <= 0) return addLog("No hay saldo disponible para Claim en este instante.");
+      claimedAda = Number((claimedAda + claimable).toFixed(4));
+      addLog(`Claim ejecutado: +${claimable.toFixed(2)} tADA retirados por recipient.`);
+      compute();
+    });
+
+    document.getElementById("cancelBtn").addEventListener("click", () => {
+      if (canceled) return addLog("El stream ya está cancelado.");
+      const { recipientCancel, senderCancel } = compute();
+      canceled = true;
+      claimedAda = Number((claimedAda + recipientCancel).toFixed(4));
+      addLog(`Cancel ejecutado: recipient recibe ${recipientCancel.toFixed(2)} tADA y sender recupera ${senderCancel.toFixed(2)} tADA.`);
+      compute();
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      claimedAda = 0;
+      canceled = false;
+      progressPctEl.value = 0;
+      addLog("Stream reiniciado.");
+      compute();
+    });
+
+    [totalAdaEl, cliffPctEl, progressPctEl].forEach((el) => el.addEventListener("input", compute));
+    compute();
+  </script>
+</body>
+</html>
