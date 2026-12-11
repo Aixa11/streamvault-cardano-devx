@@ -1,152 +1,633 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>StreamVault — Cardano Plutus V3 Streaming Demo</title>
+  <title>StreamVault — Cardano Plutus V3 Streaming Protocol</title>
   <style>
     :root {
-      --bg: #0b1020;
-      --card: #131b33;
-      --text: #eef2ff;
-      --muted: #9aa7cc;
-      --accent: #38bdf8;
-      --ok: #22c55e;
-      --border: #253259;
+      --bg: #fafafa;
+      --surface: #ffffff;
+      --border: #e5e7eb;
+      --border-strong: #d1d5db;
+      --text: #111827;
+      --muted: #6b7280;
+      --accent: #0f172a;
+      --accent-soft: #f1f5f9;
+      --green: #059669;
+      --green-bg: #ecfdf5;
+      --amber: #d97706;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
-    .container { max-width: 900px; margin: 0 auto; display: grid; gap: 18px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
-    h1, h2 { margin: 0 0 10px; }
-    .muted { color: var(--muted); font-size: 0.92rem; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-    label { display: grid; gap: 6px; font-size: 0.85rem; color: var(--muted); }
-    input, button { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 0.95rem; }
-    input { background: #0c1326; color: var(--text); }
-    button { background: var(--accent); color: #06101f; font-weight: 700; cursor: pointer; border: none; }
-    button.secondary { background: #1e2a4d; color: var(--text); border: 1px solid var(--border); }
-    button.danger { background: #ef4444; color: #fff; }
-    .bar-wrap { width: 100%; height: 18px; background: #0c1326; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); margin: 10px 0; }
-    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--ok)); width: 0%; transition: width 0.2s; }
-    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-    .log { background: #090e1c; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-family: ui-monospace, monospace; font-size: 0.85rem; max-height: 180px; overflow-y: auto; }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 36px 20px 64px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 28px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--text);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .badges {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .badge.live {
+      background: var(--green-bg);
+      border-color: #a7f3d0;
+      color: var(--green);
+    }
+
+    .badge.live::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+
+    .proof-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .proof-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .proof-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      display: block;
+    }
+
+    .proof-val {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+
+    .copy-btn {
+      background: var(--accent-soft);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.75rem;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover { border-color: var(--border-strong); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 780px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .card-title {
+      margin: 0 0 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .field {
+      margin-bottom: 14px;
+    }
+
+    .field:last-child { margin-bottom: 0; }
+
+    .field-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      margin-bottom: 6px;
+    }
+
+    .field-header span:first-child { color: var(--muted); }
+    .field-header strong {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    input[type="number"] {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-family: var(--sans);
+      color: var(--text);
+      background: var(--bg);
+      outline: none;
+    }
+
+    input[type="number"]:focus {
+      border-color: var(--text);
+      background: var(--surface);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--text);
+      cursor: pointer;
+    }
+
+    .progress-wrap {
+      margin: 6px 0 20px;
+    }
+
+    .progress-track {
+      position: relative;
+      height: 8px;
+      background: var(--accent-soft);
+      border-radius: 999px;
+      overflow: visible;
+      border: 1px solid var(--border);
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--text);
+      border-radius: 999px;
+      width: 0%;
+      transition: width 0.15s ease;
+    }
+
+    .cliff-marker {
+      position: absolute;
+      top: -5px;
+      width: 2px;
+      height: 16px;
+      background: var(--amber);
+    }
+
+    .progress-legend {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .metric {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: var(--bg);
+    }
+
+    .metric-label {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .metric-value {
+      font-size: 1.15rem;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+
+    .metric.highlight {
+      background: var(--surface);
+      border-color: var(--border-strong);
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button.primary {
+      flex: 1;
+      background: var(--text);
+      color: #ffffff;
+      border: 1px solid var(--text);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    button.primary:hover:not(:disabled) { opacity: 0.9; }
+
+    button.secondary {
+      background: var(--surface);
+      color: var(--danger);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    button.secondary:hover:not(:disabled) {
+      background: var(--danger-bg);
+      border-color: #fecaca;
+    }
+
+    button.reset {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .log-card {
+      margin-top: 20px;
+    }
+
+    .log-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+      max-height: 150px;
+      overflow-y: auto;
+    }
+
+    .log-list li {
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .log-list li:last-child { border-bottom: none; }
+    .log-list li span:first-child { color: var(--text); }
   </style>
 </head>
 <body>
   <div class="container">
-    <div class="card">
-      <h1>StreamVault · Cardano Plutus V3</h1>
-      <p class="muted">Simulador interactivo de vesting lineal, cliff, retiros parciales (Claim) y cancelación determinística (Cancel) en preprod.</p>
-      <div class="grid" style="margin-top: 14px;">
-        <label>Monto total (tADA)
-          <input id="totalAda" type="number" value="100" min="1" step="1" />
-        </label>
-        <label>Cliff (% del tiempo total)
+    <header>
+      <div>
+        <div class="brand">
+          <span class="logo-dot"></span>
+          <h1>StreamVault</h1>
+        </div>
+        <p class="subtitle">Pagos continuos y escrow no custodial sobre Cardano EUTXO (Plutus V3 · Aiken · MeshJS)</p>
+      </div>
+      <div class="badges">
+        <span class="badge live">Cardano Preprod Live</span>
+        <span class="badge">UTXO Aislado por Stream</span>
+      </div>
+    </header>
+
+    <section class="proof-bar" aria-label="Verificación en Preprod">
+      <div class="proof-item">
+        <div>
+          <span class="proof-label">Script Address (Preprod)</span>
+          <span class="proof-val" title="addr_test1wrw8kyfjyhusjpw4pme4pavgtr2a4mun90drel6ep3cgmqqqy53xx">addr_test1wrw8kyfj...cgmqqqy53xx</span>
+        </div>
+        <button class="copy-btn" data-copy="addr_test1wrw8kyfjyhusjpw4pme4pavgtr2a4mun90drel6ep3cgmqqqy53xx">Copiar</button>
+      </div>
+      <div class="proof-item">
+        <div>
+          <span class="proof-label">Create TxHash Verificado</span>
+          <span class="proof-val" title="9569b5f363aa715c9ffe2a565b6957499c09cc7a25b3ac8f89ed1c2af6c08eaa">9569b5f363aa715c...1c2af6c08eaa</span>
+        </div>
+        <button class="copy-btn" data-copy="9569b5f363aa715c9ffe2a565b6957499c09cc7a25b3ac8f89ed1c2af6c08eaa">Copiar</button>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <h2 class="card-title">Parámetros del StreamDatum</h2>
+
+        <div class="field">
+          <div class="field-header">
+            <span>Monto bloqueado (tADA)</span>
+            <strong id="totalLabel">5.00 tADA</strong>
+          </div>
+          <input id="totalAda" type="number" value="5" min="1" max="10000" step="1" />
+        </div>
+
+        <div class="field">
+          <div class="field-header">
+            <span>Cliff mínimo (%)</span>
+            <strong id="cliffLabel">20%</strong>
+          </div>
           <input id="cliffPct" type="number" value="20" min="0" max="90" step="5" />
-        </label>
-        <label>Avance temporal simulado (%)
-          <input id="progressPct" type="range" value="50" min="0" max="100" step="1" />
-        </label>
-      </div>
+        </div>
+
+        <div class="field">
+          <div class="field-header">
+            <span>Fee de protocolo (bps)</span>
+            <strong id="feeLabel">50 bps (0.50%)</strong>
+          </div>
+          <input id="feeBps" type="number" value="50" min="0" max="500" step="10" />
+        </div>
+
+        <div class="field">
+          <div class="field-header">
+            <span>Progreso temporal (validity_range)</span>
+            <strong id="timeLabel">35%</strong>
+          </div>
+          <input id="timePct" type="range" value="35" min="0" max="100" step="1" />
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">
+          <span>Estado On-Chain del UTxO</span>
+          <span class="badge" id="statusBadge">Activo · Post-Cliff</span>
+        </h2>
+
+        <div class="progress-wrap">
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill"></div>
+            <div class="cliff-marker" id="cliffMarker" title="Cliff"></div>
+          </div>
+          <div class="progress-legend">
+            <span>Inicio (0%)</span>
+            <span id="cliffLegend">Cliff: 20%</span>
+            <span>Fin (100%)</span>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="metric">
+            <div class="metric-label">Devengado (Vested)</div>
+            <div class="metric-value" id="vestedOut">0.00 tADA</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Ya cobrado (Claimed)</div>
+            <div class="metric-value" id="claimedOut">0.00 tADA</div>
+          </div>
+          <div class="metric highlight">
+            <div class="metric-label">Disponible (Claimable neto)</div>
+            <div class="metric-value" id="claimableOut">0.00 tADA</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Cancel Split (Recip. / Sender)</div>
+            <div class="metric-value" id="cancelOut">0.00 / 0.00</div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="claimBtn" class="primary">Ejecutar Claim</button>
+          <button id="cancelBtn" class="secondary">Cancelar Stream</button>
+          <button id="resetBtn" class="reset">Reiniciar</button>
+        </div>
+      </section>
     </div>
 
-    <div class="card">
-      <h2>Estado del Stream</h2>
-      <div class="bar-wrap"><div id="barFill" class="bar-fill"></div></div>
-      <div class="grid">
-        <div><div class="muted">Devengado (Vested)</div><strong id="vestedOut">0 tADA</strong></div>
-        <div><div class="muted">Ya cobrado (Claimed)</div><strong id="claimedOut">0 tADA</strong></div>
-        <div><div class="muted">Disponible para Claim</div><strong id="claimableOut">0 tADA</strong></div>
-        <div><div class="muted">Si se cancela ahora (Recipient / Sender)</div><strong id="cancelOut">0 / 0 tADA</strong></div>
-      </div>
-      <div class="actions">
-        <button id="claimBtn">Ejecutar Claim disponible</button>
-        <button id="cancelBtn" class="danger">Ejecutar Cancel</button>
-        <button id="resetBtn" class="secondary">Reiniciar stream</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Bitácora de eventos</h2>
-      <div id="log" class="log">Listo para simular.</div>
-    </div>
+    <section class="card log-card">
+      <h2 class="card-title">Bitácora de Transiciones EUTXO</h2>
+      <ul class="log-list" id="eventLog"></ul>
+    </section>
   </div>
 
   <script>
     const totalAdaEl = document.getElementById("totalAda");
     const cliffPctEl = document.getElementById("cliffPct");
-    const progressPctEl = document.getElementById("progressPct");
-    const barFillEl = document.getElementById("barFill");
+    const feeBpsEl = document.getElementById("feeBps");
+    const timePctEl = document.getElementById("timePct");
+
+    const totalLabelEl = document.getElementById("totalLabel");
+    const cliffLabelEl = document.getElementById("cliffLabel");
+    const feeLabelEl = document.getElementById("feeLabel");
+    const timeLabelEl = document.getElementById("timeLabel");
+    const statusBadgeEl = document.getElementById("statusBadge");
+
+    const progressFillEl = document.getElementById("progressFill");
+    const cliffMarkerEl = document.getElementById("cliffMarker");
+    const cliffLegendEl = document.getElementById("cliffLegend");
+
     const vestedOutEl = document.getElementById("vestedOut");
     const claimedOutEl = document.getElementById("claimedOut");
     const claimableOutEl = document.getElementById("claimableOut");
     const cancelOutEl = document.getElementById("cancelOut");
-    const logEl = document.getElementById("log");
 
-    let claimedAda = 0;
+    const claimBtn = document.getElementById("claimBtn");
+    const cancelBtn = document.getElementById("cancelBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const eventLogEl = document.getElementById("eventLog");
+
+    let claimedGross = 0;
     let canceled = false;
 
-    function addLog(msg) {
-      const time = new Date().toLocaleTimeString();
-      logEl.innerHTML = `<div>[${time}] ${msg}</div>` + logEl.innerHTML;
+    function logEvent(action, detail) {
+      const li = document.createElement("li");
+      const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      li.innerHTML = `<span>${action}</span><span>${detail} · ${now}</span>`;
+      eventLogEl.prepend(li);
     }
 
-    function compute() {
-      const total = Math.max(0, Number(totalAdaEl.value) || 0);
-      const cliff = Math.min(100, Math.max(0, Number(cliffPctEl.value) || 0));
-      const t = Math.min(100, Math.max(0, Number(progressPctEl.value) || 0));
+    function computeState() {
+      const total = Math.max(1, Number(totalAdaEl.value) || 5);
+      const cliff = Math.min(90, Math.max(0, Number(cliffPctEl.value) || 0));
+      const feeBps = Math.min(500, Math.max(0, Number(feeBpsEl.value) || 0));
+      const t = Math.min(100, Math.max(0, Number(timePctEl.value) || 0));
+
+      totalLabelEl.textContent = `${total.toFixed(2)} tADA`;
+      cliffLabelEl.textContent = `${cliff}%`;
+      feeLabelEl.textContent = `${feeBps} bps (${(feeBps / 100).toFixed(2)}%)`;
+      timeLabelEl.textContent = `${t}%`;
+
+      progressFillEl.style.width = `${t}%`;
+      cliffMarkerEl.style.left = `${cliff}%`;
+      cliffLegendEl.textContent = `Cliff: ${cliff}%`;
 
       let vested = 0;
       if (t >= 100) {
         vested = total;
-      } else if (t >= cliff) {
+      } else if (t >= cliff && t > 0) {
         vested = Number(((total * t) / 100).toFixed(4));
       }
 
-      const effectiveClaimed = Math.min(claimedAda, vested);
-      const claimable = canceled ? 0 : Math.max(0, Number((vested - effectiveClaimed).toFixed(4)));
-      const remainingLocked = Math.max(0, Number((total - claimedAda).toFixed(4)));
-      const recipientCancel = Math.min(remainingLocked, claimable);
-      const senderCancel = Math.max(0, Number((remainingLocked - recipientCancel).toFixed(4)));
+      const effectiveClaimed = Math.min(claimedGross, vested);
+      const claimableGross = canceled ? 0 : Math.max(0, Number((vested - effectiveClaimed).toFixed(4)));
+      const feeAmount = Number(((claimableGross * feeBps) / 10000).toFixed(4));
+      const claimableNet = Math.max(0, Number((claimableGross - feeAmount).toFixed(4)));
 
-      barFillEl.style.width = `${t}%`;
+      const remainingLocked = Math.max(0, Number((total - effectiveClaimed).toFixed(4)));
+      const recipientCancel = canceled ? 0 : Math.min(remainingLocked, claimableGross);
+      const senderRefund = canceled ? 0 : Math.max(0, Number((remainingLocked - recipientCancel).toFixed(4)));
+
+      if (canceled) {
+        statusBadgeEl.textContent = "Cancelado · UTxO Cerrado";
+      } else if (effectiveClaimed >= total) {
+        statusBadgeEl.textContent = "Completado · 100% Cobrado";
+      } else if (t < cliff) {
+        statusBadgeEl.textContent = "Bloqueado · Pre-Cliff";
+      } else {
+        statusBadgeEl.textContent = "Activo · Devengando";
+      }
+
       vestedOutEl.textContent = `${vested.toFixed(2)} tADA`;
-      claimedOutEl.textContent = `${claimedAda.toFixed(2)} tADA`;
-      claimableOutEl.textContent = `${claimable.toFixed(2)} tADA`;
-      cancelOutEl.textContent = `${recipientCancel.toFixed(2)} / ${senderCancel.toFixed(2)} tADA`;
+      claimedOutEl.textContent = `${effectiveClaimed.toFixed(2)} tADA`;
+      claimableOutEl.textContent = `${claimableNet.toFixed(2)} tADA`;
+      cancelOutEl.textContent = `${recipientCancel.toFixed(2)} / ${senderRefund.toFixed(2)}`;
 
-      return { total, vested, claimable, recipientCancel, senderCancel };
+      claimBtn.disabled = canceled || claimableGross <= 0;
+      cancelBtn.disabled = canceled || remainingLocked <= 0;
+
+      return { total, cliff, feeBps, t, vested, effectiveClaimed, claimableGross, claimableNet, feeAmount, recipientCancel, senderRefund };
     }
 
-    document.getElementById("claimBtn").addEventListener("click", () => {
-      if (canceled) return addLog("El stream ya fue cancelado.");
-      const { claimable } = compute();
-      if (claimable <= 0) return addLog("No hay saldo disponible para Claim en este instante.");
-      claimedAda = Number((claimedAda + claimable).toFixed(4));
-      addLog(`Claim ejecutado: +${claimable.toFixed(2)} tADA retirados por recipient.`);
-      compute();
+    claimBtn.addEventListener("click", () => {
+      const s = computeState();
+      if (s.claimableGross <= 0 || canceled) return;
+      claimedGross = Number((s.effectiveClaimed + s.claimableGross).toFixed(4));
+      logEvent(
+        `Claim: +${s.claimableNet.toFixed(2)} tADA neto`,
+        `Fee protocolo: ${s.feeAmount.toFixed(4)} tADA (${s.t}%)`
+      );
+      computeState();
     });
 
-    document.getElementById("cancelBtn").addEventListener("click", () => {
-      if (canceled) return addLog("El stream ya está cancelado.");
-      const { recipientCancel, senderCancel } = compute();
+    cancelBtn.addEventListener("click", () => {
+      const s = computeState();
+      if (canceled) return;
       canceled = true;
-      claimedAda = Number((claimedAda + recipientCancel).toFixed(4));
-      addLog(`Cancel ejecutado: recipient recibe ${recipientCancel.toFixed(2)} tADA y sender recupera ${senderCancel.toFixed(2)} tADA.`);
-      compute();
+      logEvent(
+        "Cancel: UTxO liquidado",
+        `Recipient ${s.recipientCancel.toFixed(2)} tADA · Sender ${s.senderRefund.toFixed(2)} tADA`
+      );
+      computeState();
     });
 
-    document.getElementById("resetBtn").addEventListener("click", () => {
-      claimedAda = 0;
+    resetBtn.addEventListener("click", () => {
+      claimedGross = 0;
       canceled = false;
-      progressPctEl.value = 0;
-      addLog("Stream reiniciado.");
-      compute();
+      timePctEl.value = "35";
+      eventLogEl.innerHTML = "";
+      logEvent("Create UTxO", "Stream inicializado en Cardano Preprod");
+      computeState();
     });
 
-    [totalAdaEl, cliffPctEl, progressPctEl].forEach((el) => el.addEventListener("input", compute));
-    compute();
+    [totalAdaEl, cliffPctEl, feeBpsEl, timePctEl].forEach((el) => {
+      el.addEventListener("input", computeState);
+    });
+
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const val = btn.getAttribute("data-copy");
+        if (!val) return;
+        await navigator.clipboard.writeText(val);
+        const prev = btn.textContent;
+        btn.textContent = "Copiado";
+        setTimeout(() => { btn.textContent = prev; }, 1200);
+      });
+    });
+
+    logEvent("Create UTxO", "TxHash 9569b5f3...6c08eaa (5.00 tADA)");
+    computeState();
   </script>
 </body>
 </html>
