@@ -1,9 +1,17 @@
 import {
+  BuiltTx,
   deserializeDatum,
+  IFetcher,
+  ISubmitter,
   mConStr0,
   mConStr1,
+  NetworkInput,
+  output,
   resolvePlutusScriptAddress,
   resolveScriptHash,
+  spend,
+  TxBuilder,
+  TxWallet,
   UTxO,
 } from "@meshsdk/core";
 import { bundledBlueprint } from "./blueprint.generated.js";
@@ -31,8 +39,47 @@ type BlueprintValidator = {
   hash?: string;
 };
 
+export type StreamVaultClientConfig = {
+  fetcher?: IFetcher;
+  provider?: unknown;
+  submitter?: ISubmitter;
+  txBuilder?: TxBuilder;
+  networkId?: 0 | 1;
+};
+
+export type CreateStreamParams = {
+  payer: TxWallet;
+  senderPkh: string;
+  recipientPkh: string;
+  totalAmountLovelace: bigint;
+  startTimeMs: bigint;
+  endTimeMs: bigint;
+  cliffTimeMs: bigint;
+  cancelable: boolean;
+};
+
+export type ClaimStreamParams = {
+  recipientWallet: TxWallet;
+  recipientAddress: string;
+  recipientPkh: string;
+  streamUtxo: UTxO;
+  datum: StreamDatum;
+  amountLovelace: bigint;
+  nowMs: bigint;
+};
+
+export type CancelStreamParams = {
+  senderWallet: TxWallet;
+  senderAddress: string;
+  senderPkh: string;
+  recipientAddress: string;
+  streamUtxo: UTxO;
+  datum: StreamDatum;
+  nowMs: bigint;
+};
+
 /**
- * Busca el validador `stream_vault.stream_vault.spend` dentro del blueprint empaquetado.
+ * Busca el validador `stream_vault` dentro del blueprint empaquetado.
  */
 export function getStreamVaultValidator(): BlueprintValidator {
   const validators = (bundledBlueprint as { validators?: BlueprintValidator[] })
@@ -97,7 +144,7 @@ export function serializeStreamDatum(datum: StreamDatum) {
 }
 
 /**
- * Deserializa un inline datum CBOR/JSON de una UTxO en `StreamDatum`.
+ * Deserializa un inline datum de una UTxO en `StreamDatum`.
  */
 export function deserializeStreamDatum(plutusDataHex: string): StreamDatum {
   const raw = deserializeDatum(plutusDataHex) as {
@@ -134,7 +181,6 @@ export function serializeStreamRedeemer(redeemer: StreamRedeemer) {
 
 /**
  * Calcula el monto acumulado devengado (vested) a un instante `nowMs` (POSIX en ms).
- * Replica exactamente la lógica determinística del validador `stream_vault.ak`.
  */
 export function calculateVestedAmount(
   datum: Pick<
@@ -210,4 +256,201 @@ export function sumLovelace(utxos: UTxO[]): bigint {
     const lovelaceAsset = u.output.amount.find((a) => a.unit === "lovelace");
     return acc + BigInt(lovelaceAsset ? lovelaceAsset.quantity : "0");
   }, 0n);
+}
+
+/**
+ * Cliente off-chain de StreamVault sobre MeshJS `TxBuilder`.
+ */
+export class StreamVaultClient {
+  readonly fetcher?: IFetcher;
+  readonly submitter?: ISubmitter;
+  readonly builder: TxBuilder;
+  readonly networkId: 0 | 1;
+  readonly scriptCode: string;
+  readonly scriptAddress: string;
+
+  constructor(config: StreamVaultClientConfig) {
+    this.fetcher = config.fetcher;
+    this.submitter = config.submitter;
+    this.networkId = config.networkId ?? 0;
+    const validator = getStreamVaultValidator();
+    this.scriptCode = validator.compiledCode;
+    this.scriptAddress = getStreamVaultAddress(this.networkId);
+    this.builder = config.txBuilder ?? (() => {
+      const network: NetworkInput = this.networkId === 1 ? "mainnet" : "preprod";
+      const provider = config.provider ?? (this.fetcher as unknown);
+      return new TxBuilder({
+        network,
+        ...(provider ? { provider: provider as never } : {}),
+        ...(this.submitter ? { submitter: this.submitter } : {}),
+      });
+    })();
+  }
+
+  /**
+   * Construye una transacción sin firmar para crear y fondear un stream en la dirección del script.
+   */
+  buildCreateStreamTx = async (params: CreateStreamParams): Promise<BuiltTx> => {
+    if (params.totalAmountLovelace <= 0n) {
+      throw new Error("totalAmountLovelace must be greater than 0");
+    }
+    if (params.endTimeMs < params.startTimeMs) {
+      throw new Error("endTimeMs cannot be earlier than startTimeMs");
+    }
+
+    const initialDatum: StreamDatum = {
+      sender: params.senderPkh,
+      recipient: params.recipientPkh,
+      totalAmount: params.totalAmountLovelace,
+      claimedAmount: 0n,
+      startTimeMs: params.startTimeMs,
+      endTimeMs: params.endTimeMs,
+      cliffTimeMs: params.cliffTimeMs,
+      cancelable: params.cancelable,
+    };
+
+    return this.builder.build(
+      [
+        output({
+          address: this.scriptAddress,
+          value: { lovelace: params.totalAmountLovelace },
+          datum: {
+            type: "inline",
+            data: serializeStreamDatum(initialDatum),
+          },
+          label: "streamVaultCreate",
+        }),
+      ],
+      { payer: params.payer },
+    );
+  };
+
+  /**
+   * Construye una transacción sin firmar para reclamar `amountLovelace` devengados a `nowMs`.
+   */
+  buildClaimStreamTx = async (params: ClaimStreamParams): Promise<BuiltTx> => {
+    if (params.amountLovelace <= 0n) {
+      throw new Error("amountLovelace must be greater than 0");
+    }
+
+    const claimInfo = calculateClaimableAmount(params.datum, params.nowMs);
+    if (params.amountLovelace > claimInfo.claimable) {
+      throw new Error(
+        `Requested amount (${params.amountLovelace}) exceeds claimable vested (${claimInfo.claimable})`,
+      );
+    }
+
+    const lockedLovelace = sumLovelace([params.streamUtxo]);
+    const remainingLocked = lockedLovelace - params.amountLovelace;
+    if (remainingLocked < 0n) {
+      throw new Error("Insufficient locked lovelace in stream UTxO");
+    }
+
+    const newClaimed = params.datum.claimedAmount + params.amountLovelace;
+    const isFullClaim = newClaimed === params.datum.totalAmount;
+
+    const txOutputs = isFullClaim
+      ? [
+          output({
+            address: params.recipientAddress,
+            value: { lovelace: params.amountLovelace },
+            label: "streamVaultClaimFinal",
+          }),
+        ]
+      : [
+          output({
+            address: params.recipientAddress,
+            value: { lovelace: params.amountLovelace },
+            label: "streamVaultClaimPartial",
+          }),
+          output({
+            address: this.scriptAddress,
+            value: { lovelace: remainingLocked },
+            datum: {
+              type: "inline",
+              data: serializeStreamDatum({
+                ...params.datum,
+                claimedAmount: newClaimed,
+              }),
+            },
+            label: "streamVaultContinuing",
+          }),
+        ];
+
+    return this.builder.build(
+      [
+        spend.plutus({
+          utxo: params.streamUtxo,
+          script: {
+            code: this.scriptCode,
+            version: STREAM_VAULT_LANGUAGE_VERSION,
+          },
+          redeemer: {
+            data: serializeStreamRedeemer({
+              kind: "Claim",
+              amount: params.amountLovelace,
+            }),
+          },
+          label: "streamVaultSpendClaim",
+        }),
+        ...txOutputs,
+      ],
+      { payer: params.recipientWallet },
+    );
+  };
+
+  /**
+   * Construye una transacción sin firmar para cancelar el stream en `nowMs`,
+   * enviando lo devengado pendiente al `recipient` y reembolsando el resto al `sender`.
+   */
+  buildCancelStreamTx = async (params: CancelStreamParams): Promise<BuiltTx> => {
+    if (!params.datum.cancelable) {
+      throw new Error("Stream is not cancelable");
+    }
+
+    const lockedLovelace = sumLovelace([params.streamUtxo]);
+    const split = calculateCancellationSplit(
+      params.datum,
+      lockedLovelace,
+      params.nowMs,
+    );
+
+    const payouts = [];
+    if (split.recipientPayout > 0n) {
+      payouts.push(
+        output({
+          address: params.recipientAddress,
+          value: { lovelace: split.recipientPayout },
+          label: "streamVaultCancelRecipient",
+        }),
+      );
+    }
+    if (split.senderRefund > 0n) {
+      payouts.push(
+        output({
+          address: params.senderAddress,
+          value: { lovelace: split.senderRefund },
+          label: "streamVaultCancelRefund",
+        }),
+      );
+    }
+
+    return this.builder.build(
+      [
+        spend.plutus({
+          utxo: params.streamUtxo,
+          script: {
+            code: this.scriptCode,
+            version: STREAM_VAULT_LANGUAGE_VERSION,
+          },
+          redeemer: {
+            data: serializeStreamRedeemer({ kind: "Cancel" }),
+          },
+          label: "streamVaultSpendCancel",
+        }),
+        ...payouts,
+      ],
+      { payer: params.senderWallet },
+    );
+  };
 }

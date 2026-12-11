@@ -7,6 +7,7 @@ import {
   getStreamVaultScriptHash,
   serializeStreamDatum,
   serializeStreamRedeemer,
+  StreamVaultClient,
   type StreamDatum,
 } from "./streamVault.js";
 
@@ -66,5 +67,49 @@ describe("streamVault off-chain helpers", () => {
     };
     expect(Array.isArray(cancelRed.fields)).toBe(true);
     expect(cancelRed.fields?.length).toBe(0);
+  });
+
+  it("initializes StreamVaultClient and rejects invalid claim/cancel requests", async () => {
+    const dummyFetcher = {} as never;
+    const dummySubmitter = {} as never;
+    const client = new StreamVaultClient({
+      fetcher: dummyFetcher,
+      submitter: dummySubmitter,
+      networkId: 0,
+    });
+
+    expect(client.scriptAddress.startsWith("addr_test1")).toBe(true);
+
+    const dummyUtxo = {
+      input: { txHash: "aa".repeat(32), outputIndex: 0 },
+      output: {
+        address: client.scriptAddress,
+        amount: [{ unit: "lovelace", quantity: "100000000" }],
+      },
+    } as never;
+
+    await expect(
+      client.buildClaimStreamTx({
+        recipientWallet: {} as never,
+        recipientAddress: "addr_test1qz2fxv2umyHzK95tr",
+        recipientPkh: baseStream.recipient,
+        streamUtxo: dummyUtxo,
+        datum: baseStream,
+        amountLovelace: 10_000_000n,
+        nowMs: 1_200n,
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      client.buildCancelStreamTx({
+        senderWallet: {} as never,
+        senderAddress: "addr_test1qz2fxv2umyHzK95tr",
+        senderPkh: baseStream.sender,
+        recipientAddress: "addr_test1qz2fxv2umyHzK95tr",
+        streamUtxo: dummyUtxo,
+        datum: { ...baseStream, cancelable: false },
+        nowMs: 3_000n,
+      }),
+    ).rejects.toThrow();
   });
 });
