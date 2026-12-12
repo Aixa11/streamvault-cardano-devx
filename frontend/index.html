@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StreamVault — Cardano Preprod Console</title>
+  <style>
+    :root { --bg: #0b1020; --panel: #131b33; --text: #eef2ff; --muted: #9aa7cc; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --border: #243056; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+    .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 18px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    h1, h2 { margin: 0 0 10px; }
+    .muted { color: var(--muted); font-size: 0.92rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+    label { display: grid; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+    input, select, button { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 0.92rem; }
+    input, select { background: #0b1020; color: var(--text); }
+    button { background: var(--accent); color: #061224; font-weight: 700; cursor: pointer; border: none; }
+    button.secondary { background: #1e294b; color: var(--text); border: 1px solid var(--border); }
+    .stat { background: #0b1020; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .stat .k { font-size: 0.78rem; color: var(--muted); }
+    .stat .v { font-size: 1.15rem; font-weight: 700; margin-top: 4px; word-break: break-all; }
+    pre { background: #070b17; border: 1px solid var(--border); border-radius: 10px; padding: 12px; overflow: auto; font-size: 0.82rem; color: #bae6fd; }
+    .ok { color: var(--ok); } .warn { color: var(--warn); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>StreamVault — Cardano Preprod Console</h1>
+      <p class="muted">Deterministic linear streaming & vesting on Cardano eUTxO (Plutus V3). Connect Lace or Eternl on Preprod (networkId = 0) and optionally supply your own Preprod provider API key.</p>
+      <div class="row">
+        <select id="walletSelect"><option value="lace">Lace</option><option value="eternl">Eternl</option></select>
+        <button id="connectBtn">Connect Wallet (Preprod)</button>
+        <button id="detectBtn" class="secondary">Detect Wallets</button>
+        <span id="statusBadge" class="muted">Status: Disconnected</span>
+      </div>
+      <div class="grid">
+        <div class="stat"><div class="k">Preprod Script Address</div><div class="v" id="scriptAddr">addr_test1wrw8kyfjyhusjpw4pme4pavgtr2a4mun90drel6ep3cgmqqqy53xx</div></div>
+        <div class="stat"><div class="k">Connected Address</div><div class="v" id="walletAddr">—</div></div>
+        <div class="stat"><div class="k">Wallet Balance</div><div class="v" id="walletBal">—</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Provider API Key & Stream Simulation</h2>
+      <div class="grid">
+        <label>Preprod Provider API Key (optional for evaluator)<input id="apiKeyInput" type="password" placeholder="Paste Preprod provider key" /></label>
+        <label>Total Amount (lovelace)<input id="totalLov" type="number" value="10000000" step="100000" /></label>
+        <label>Claimed So Far (lovelace)<input id="claimedLov" type="number" value="2000000" step="100000" /></label>
+        <label>Progress (0% to 120% past end)<input id="progressPct" type="number" value="60" min="0" max="120" /></label>
+      </div>
+      <div class="row"><button id="calcBtn">Recalculate Vesting & Split</button></div>
+      <div class="grid">
+        <div class="stat"><div class="k">Vested Amount</div><div class="v" id="vestedOut">0 lovelace</div></div>
+        <div class="stat"><div class="k">Claimable Now</div><div class="v" id="claimableOut">0 lovelace</div></div>
+        <div class="stat"><div class="k">Cancel Payout / Refund</div><div class="v" id="cancelOut">0 / 0</div></div>
+      </div>
+      <pre id="logBox">Ready. Connect Lace or Eternl on Preprod or adjust simulation parameters.</pre>
+    </div>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

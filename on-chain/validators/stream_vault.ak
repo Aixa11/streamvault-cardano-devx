@@ -11,28 +11,18 @@ pub type VerificationKeyHash =
   ByteArray
 
 pub type StreamDatum {
-  /// Firma (PKH) de quien envía / fondea el stream
   sender: VerificationKeyHash,
-  /// Firma (PKH) de quien recibe el pago progresivo
   recipient: VerificationKeyHash,
-  /// Monto total asignado al stream (en lovelaces)
   total_amount: Int,
-  /// Monto ya cobrado/liquidado acumulado hasta ahora (en lovelaces)
   claimed_amount: Int,
-  /// Timestamp POSIX en milisegundos de inicio del devengamiento
   start_time: Int,
-  /// Timestamp POSIX en milisegundos de fin del devengamiento
   end_time: Int,
-  /// Timestamp POSIX en milisegundos antes del cual no se puede cobrar (cliff)
   cliff_time: Int,
-  /// Indica si el sender puede cancelar el stream
   cancelable: Bool,
 }
 
 pub type StreamRedeemer {
-  /// Reclamar un monto hasta el máximo devengado a lower_bound
   Claim { amount: Int }
-  /// Cancelar el stream (solo sender si cancelable == True)
   Cancel
 }
 
@@ -48,7 +38,18 @@ fn extract_lower_bound_ms(lower: IntervalBound) -> Option<Int> {
   }
 }
 
-/// Calcula el monto total devengado (vested) a un instante `now_ms`.
+fn validity_upper_ok(upper: IntervalBound, lower_ms: Int) -> Bool {
+  when upper.bound_type is {
+    Finite(ts) ->
+      if upper.is_inclusive {
+        ts >= lower_ms
+      } else {
+        ts > lower_ms
+      }
+    _ -> True
+  }
+}
+
 pub fn vested_amount_at(datum: StreamDatum, now_ms: Int) -> Int {
   if now_ms < datum.cliff_time {
     0
@@ -89,15 +90,16 @@ fn extract_stream_datum(output: Output) -> Option<StreamDatum> {
   }
 }
 
-fn paid_to_pkh(
-  outputs: List<Output>,
-  pkh: VerificationKeyHash,
-  min_lovelace: Int,
-) -> Bool {
-  list.any(
+fn lovelace_paid_to_pkh(outputs: List<Output>, pkh: VerificationKeyHash) -> Int {
+  list.foldl(
     outputs,
-    fn(o) {
-      o.address.payment_credential == VerificationKey(pkh) && lovelace_of(o.value) >= min_lovelace
+    0,
+    fn(o, acc) {
+      if o.address.payment_credential == VerificationKey(pkh) {
+        acc + lovelace_of(o.value)
+      } else {
+        acc
+      }
     },
   )
 }
@@ -115,6 +117,7 @@ validator stream_vault {
     let locked_lovelace = lovelace_of(own_input.output.value)
 
     expect Some(now_ms) = extract_lower_bound_ms(tx.validity_range.lower_bound)
+    expect validity_upper_ok(tx.validity_range.upper_bound, now_ms)
 
     when redeemer is {
       Claim { amount } -> {
@@ -168,14 +171,14 @@ validator stream_vault {
 
         let recipient_paid =
           if max_claimable_now > 0 {
-            paid_to_pkh(tx.outputs, datum.recipient, max_claimable_now)
+            lovelace_paid_to_pkh(tx.outputs, datum.recipient) >= max_claimable_now
           } else {
             True
           }
 
         let sender_refunded =
           if refund_to_sender > 0 {
-            paid_to_pkh(tx.outputs, datum.sender, refund_to_sender)
+            lovelace_paid_to_pkh(tx.outputs, datum.sender) >= refund_to_sender
           } else {
             True
           }
@@ -189,8 +192,6 @@ validator stream_vault {
     fail
   }
 }
-
-// --- Tests unitarios ---
 
 fn sample_datum() -> StreamDatum {
   StreamDatum {
@@ -240,7 +241,6 @@ fn make_tx(
 
 test claim_mid_stream_success() {
   let d = sample_datum()
-  // A t = 3000 (mitad de [1000, 5000]): vested = 50_000_000. Reclama 25_000_000.
   let expected_claimed = 25_000_000
   let expected_rem = 75_000_000
   let script_addr =
@@ -262,21 +262,36 @@ test claim_mid_stream_success() {
 
 test fail_claim_before_cliff() {
   let d = sample_datum()
-  // t = 1400 < cliff_time (1500) -> vested = 0
   let (out_ref, tx) = make_tx(d, 100_000_000, 1_400, [d.recipient], [])
   !stream_vault.spend(Some(d), Claim { amount: 1_000_000 }, out_ref, tx)
 }
 
 test fail_claim_exceeds_vested() {
   let d = sample_datum()
-  // t = 3000 -> vested = 50_000_000; intenta reclamar 60_000_000
   let (out_ref, tx) = make_tx(d, 100_000_000, 3_000, [d.recipient], [])
   !stream_vault.spend(Some(d), Claim { amount: 60_000_000 }, out_ref, tx)
 }
 
+test fail_claim_tampered_datum() {
+  let d = sample_datum()
+  let script_addr =
+    from_verification_key(
+      #"99999999999999999999999999999999999999999999999999999999",
+    )
+  let tampered_datum = StreamDatum { ..d, total_amount: 999_000_000 }
+  let cont_out =
+    Output {
+      address: script_addr,
+      value: from_lovelace(75_000_000),
+      datum: InlineDatum(tampered_datum),
+      reference_script: None,
+    }
+  let (out_ref, tx) = make_tx(d, 100_000_000, 3_000, [d.recipient], [cont_out])
+  !stream_vault.spend(Some(d), Claim { amount: 25_000_000 }, out_ref, tx)
+}
+
 test cancel_splits_vested_and_refunds_sender() {
   let d = sample_datum()
-  // t = 3000 -> vested = 50_000_000 para recipient, 50_000_000 devuelto a sender
   let rec_out =
     Output {
       address: from_verification_key(d.recipient),
@@ -299,5 +314,11 @@ test cancel_splits_vested_and_refunds_sender() {
 test fail_cancel_by_non_sender() {
   let d = sample_datum()
   let (out_ref, tx) = make_tx(d, 100_000_000, 3_000, [d.recipient], [])
+  !stream_vault.spend(Some(d), Cancel, out_ref, tx)
+}
+
+test fail_cancel_when_not_cancelable() {
+  let d = StreamDatum { ..sample_datum(), cancelable: False }
+  let (out_ref, tx) = make_tx(d, 100_000_000, 3_000, [d.sender], [])
   !stream_vault.spend(Some(d), Cancel, out_ref, tx)
 }
