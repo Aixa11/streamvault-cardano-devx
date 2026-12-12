@@ -1,0 +1,89 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+6 0 obj
+<< /Length 1558 >>
+stream
+BT
+/F2 15 Tf
+50 750 Td
+15 TL
+(StreamVault - Pitch & Business Model \(Cardano DevX\)) Tj
+/F1 11 Tf
+T*
+(Builder: Aixa Benitez \(Solo Builder\)) Tj
+T*
+(Network: Cardano Preprod \(networkId = 0\)) Tj
+T*
+(Script Address: addr_test1wrw8kyfjyhusjpw4pme4pavgtr2a4mun90drel6ep3cgmqqqy53xx) Tj
+T*
+(Stream Creation Tx: f668662a4040f4681aa172dfa646eb5aa276fdd99d06f2365789db0bfc43ee71) Tj
+T*
+() Tj
+T*
+(1. Problem: Recurring payouts, payroll/stipends, grants, and vesting schedules) Tj
+T*
+(often rely on manual batches or centralized custodians, causing operational lag) Tj
+T*
+(and counterparty risk.) Tj
+T*
+() Tj
+T*
+(2. Solution: Linear streaming and vesting on Cardano eUTxO \(Aiken + MeshJS SDK + CLI\),) Tj
+T*
+(supporting cliff periods, partial claims \(Claim\), and proportional cancellation \(Cancel\).) Tj
+T*
+() Tj
+T*
+(3. Why Cardano eUTxO: Isolated script UTxOs with explicit inline datums) Tj
+T*
+(\(sender, recipient, totalAmount, claimedAmount, startTimeMs, endTimeMs,) Tj
+T*
+(cliffTimeMs, cancelable\) enable deterministic validation and direct auditing.) Tj
+T*
+() Tj
+T*
+(4. Business & Monetization Model:) Tj
+T*
+(- Origination / Protocol Fee: low fee on stream creation \(e.g., 0.25% - 0.50% or fixed\).) Tj
+T*
+(- Developer & Treasury Tier: recurring plan for DAOs, startups, and orgs.) Tj
+T*
+(- White-Label / Custom Modules: opt-in custom extensions and treasury integrations.) Tj
+T*
+() Tj
+T*
+(5. Status & Business Phase \(Dec 14-15, 2026\): Aiken & MeshJS tests pass,) Tj
+T*
+(Preprod stream creation verified, and pitch PDF included in repository.) Tj
+T*
+ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2006
+%%EOF
