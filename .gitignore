@@ -29,3 +29,7 @@ Thumbs.db
 .cursorrules
 CLAUDE.md
 AGENTS.md
+
+# Local devnet logs
+devnet/*.log
+devnet/.yaci-devnet.log
