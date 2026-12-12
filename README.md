@@ -58,3 +58,11 @@ Set the CLI command variable and run subcommands:
 - `eval "$DEMO_CLI claim --tx-hash f668662a4040f4681aa172dfa646eb5aa276fdd99d06f2365789db0bfc43ee71 --send"`
 - `eval "$DEMO_CLI cancel --tx-hash f668662a4040f4681aa172dfa646eb5aa276fdd99d06f2365789db0bfc43ee71"`
 - `eval "$DEMO_CLI cancel --tx-hash f668662a4040f4681aa172dfa646eb5aa276fdd99d06f2365789db0bfc43ee71 --send"`
+
+## Preprod Verification & Identifiers
+
+- **Network:** Cardano Preprod (`networkId = 0`)
+- **Script Hash:** `ed8f7eda27e1955958b813f7132575dcb9d4de79039a4839252616cf`
+- **Script Address:** `addr_test1wrkc7lk6ylse2k2chqflwye9whwtn4x70ype5jpey5npdnc3r6sda`
+- **Stream Creation TxHash (Preprod):** `4a208f2ffe45f41454a07994713e36b53428659f7fd0981caff10448f2c9aaed` (`5000000` lovelace locked on output `#0`)
+- **Adversarial & Lifecycle Checks:** Verified with `off-chain/src/attacks-preprod.ts` and `off-chain/src/preprod-demo.ts` against `4a208f2ffe45f41454a07994713e36b53428659f7fd0981caff10448f2c9aaed#0` (rejecting invalid spend attempts and confirming `claimable = 0` / `cancelable = false` state on that fixture UTxO).
