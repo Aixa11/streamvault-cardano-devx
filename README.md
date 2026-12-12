@@ -24,7 +24,7 @@ Built on a repository initialized with `cardano-init` and `ContractsLibrary` (`g
 ## Cardano Preprod Deployment & Identifiers
 
 - **Network:** Preprod (`networkId = 0`)
-- **Script Address (`scriptAddress`):** `addr_test1wrw8kyfjyhusjpw4pme4pavgtr2a4mun90drel6ep3cgmqqqy53xx`
+- **Script Address (`scriptAddress`):** `addr_test1wrkc7lk6ylse2k2chqflwye9whwtn4x70ype5jpey5npdnc3r6sda`
 - **Policy IDs & Script Hashes (`blueprint/plutus.json`):**
   - `giftcard.gift_card.mint` policy ID: `876dbae38b2798316a0e0286c927477721d3cf0d8d035069a1964779`
   - `stream_vault.stream_vault.spend` script hash: `f31331ee3cde661665cf576d8dce5f6ba2ab6a34adedfc693d557c32`
