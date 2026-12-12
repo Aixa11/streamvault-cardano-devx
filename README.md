@@ -10,18 +10,25 @@ StreamVault enables deterministic, time-based token streaming and linear vesting
 - **Partial claims (`Claim`)** of vested funds up to the currently unlocked balance.
 - **Cancellation (`Cancel`)** with proportional settlement between recipient and sender when `cancelable` is enabled.
 
+Built on a repository initialized with `cardano-init` and `ContractsLibrary` (`giftcard`, devnet tooling, and off-chain test harness), with `stream_vault` and the Preprod stream demo CLI added as the core hackathon contribution.
+
 ## Team
 
 - **Aixa Benítez** — Solo Builder (On-chain Aiken validators, off-chain MeshJS SDK, Preprod deployment & verification, pitch & documentation)
+
+## Pitch & Business Documentation
+
+- Pitch deck PDF: [PITCH.pdf](./PITCH.pdf)
+- Pitch notes & monetization model: [PITCH.md](./PITCH.md)
 
 ## Cardano Preprod Deployment & Identifiers
 
 - **Network:** Preprod (`networkId = 0`)
 - **Script Address (`scriptAddress`):** `addr_test1wrw8kyfjyhusjpw4pme4pavgtr2a4mun90drel6ep3cgmqqqy53xx`
-- **Blueprint Validator Hashes / Policy IDs (`blueprint/plutus.json`):**
-  - `stream_vault.stream_vault.spend` hash: `f31331ee3cde661665cf576d8dce5f6ba2ab6a34adedfc693d557c32`
-  - `giftcard.gift_card.mint` policy ID / hash: `876dbae38b2798316a0e0286c927477721d3cf0d8d035069a1964779`
-  - `giftcard.redeem.spend` hash: `8852c93eced77bf2f47bf8dcfae478e32556b98df0533235f8cf7655`
+- **Policy IDs & Script Hashes (`blueprint/plutus.json`):**
+  - `giftcard.gift_card.mint` policy ID: `876dbae38b2798316a0e0286c927477721d3cf0d8d035069a1964779`
+  - `stream_vault.stream_vault.spend` script hash: `f31331ee3cde661665cf576d8dce5f6ba2ab6a34adedfc693d557c32`
+  - `giftcard.redeem.spend` script hash: `8852c93eced77bf2f47bf8dcfae478e32556b98df0533235f8cf7655`
 - **Demo Wallet (`sender` / `recipient`):** `addr_test1qrswns27spahnuw93824a6rd4ele9hs0gjctwswn7hhtegjjkdez2e7466u4ljfunsz96xe6cqw8tcfw223ax9p8sxkqx5pd8m` (`pkh: e0e9c15e807b79f1c589d55ee86dae7f92de0f44b0b741d3f5eebca2`)
 - **Stream Creation Tx (5 tADA / `5000000` lovelace):** `f668662a4040f4681aa172dfa646eb5aa276fdd99d06f2365789db0bfc43ee71` (`fee: 171881` lovelace)
 - **Prior Reference Creation Tx:** `9569b5f363aa715c9ffe2a565b6957499c09cc7a25b3ac8f89ed1c2af6c08eaa`
