@@ -146,6 +146,71 @@ export function serializeStreamDatum(datum: StreamDatum) {
 /**
  * Deserializa un inline datum de una UTxO en `StreamDatum`.
  */
+
+function formatUnknownForLog(val: unknown): string {
+  try {
+    return JSON.stringify(val, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+  } catch {
+    return String(val);
+  }
+}
+
+function unwrapPlutusField(val: unknown): unknown {
+  if (val === null || val === undefined) return "";
+  if (
+    typeof val === "string" ||
+    typeof val === "number" ||
+    typeof val === "bigint" ||
+    typeof val === "boolean"
+  ) {
+    return val;
+  }
+  if (Array.isArray(val)) {
+    if (val.length === 0) return "";
+    return unwrapPlutusField(val[0]);
+  }
+  if (typeof val === "object") {
+    const rec = val as Record<string, unknown>;
+    if ("int" in rec && rec.int !== undefined) {
+      return unwrapPlutusField(rec.int);
+    }
+    if ("integer" in rec && rec.integer !== undefined) {
+      return unwrapPlutusField(rec.integer);
+    }
+    if ("bytes" in rec && rec.bytes !== undefined) {
+      return unwrapPlutusField(rec.bytes);
+    }
+    if ("value" in rec && rec.value !== undefined) {
+      return unwrapPlutusField(rec.value);
+    }
+    if (Array.isArray(rec.list) && rec.list.length > 0) {
+      return unwrapPlutusField(rec.list[0]);
+    }
+    if (Array.isArray(rec.fields) && rec.fields.length > 0) {
+      return unwrapPlutusField(rec.fields[0]);
+    }
+    if ("constructor" in rec) {
+      return val;
+    }
+  }
+  throw new Error(`No se pudo extraer campo Plutus: ${formatUnknownForLog(val)}`);
+}
+
+function toBigIntField(val: unknown): bigint {
+  let unwrapped = unwrapPlutusField(val);
+  if (typeof unwrapped === "object" && unwrapped !== null) {
+    const rec = unwrapped as Record<string, unknown>;
+    if ("int" in rec && rec.int !== undefined) {
+      unwrapped = unwrapPlutusField(rec.int);
+    }
+  }
+  if (typeof unwrapped === "bigint") return unwrapped;
+  if (typeof unwrapped === "number") return BigInt(Math.trunc(unwrapped));
+  if (typeof unwrapped === "string") return BigInt(unwrapped);
+  if (typeof unwrapped === "boolean") return unwrapped ? 1n : 0n;
+  throw new Error(`No se pudo convertir a BigInt: ${formatUnknownForLog(unwrapped)}`);
+}
+
 export function deserializeStreamDatum(plutusDataHex: string): StreamDatum {
   const raw = deserializeDatum(plutusDataHex) as {
     fields?: unknown[];
@@ -158,14 +223,14 @@ export function deserializeStreamDatum(plutusDataHex: string): StreamDatum {
   }
 
   return {
-    sender: String(fields[0]),
-    recipient: String(fields[1]),
-    totalAmount: BigInt(fields[2] as string | number | bigint),
-    claimedAmount: BigInt(fields[3] as string | number | bigint),
-    startTimeMs: BigInt(fields[4] as string | number | bigint),
-    endTimeMs: BigInt(fields[5] as string | number | bigint),
-    cliffTimeMs: BigInt(fields[6] as string | number | bigint),
-    cancelable: fromPlutusBool(fields[7]),
+    sender: String(unwrapPlutusField(fields[0])),
+    recipient: String(unwrapPlutusField(fields[1])),
+    totalAmount: toBigIntField(fields[2]),
+    claimedAmount: toBigIntField(fields[3]),
+    startTimeMs: toBigIntField(fields[4]),
+    endTimeMs: toBigIntField(fields[5]),
+    cliffTimeMs: toBigIntField(fields[6]),
+    cancelable: fromPlutusBool(unwrapPlutusField(fields[7])),
   };
 }
 

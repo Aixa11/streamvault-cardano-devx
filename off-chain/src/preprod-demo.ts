@@ -5,11 +5,13 @@ import {
 } from "./node.js";
 import {
   StreamVaultClient,
+  deserializeStreamDatum,
+  calculateClaimableAmount,
+  calculateCancellationSplit,
+  sumLovelace as sumStreamLovelace,
   getStreamVaultAddress,
   getStreamVaultScriptHash,
   calculateVestedAmount,
-  calculateClaimableAmount,
-  calculateCancellationSplit,
   sumLovelace,
   type StreamDatum,
 } from "./streamVault.js";
@@ -179,6 +181,131 @@ function runMathPreview() {
   });
 }
 
+
+function getFlagValue(argv: string[], name: string): string | undefined {
+  const idx = argv.indexOf(name);
+  if (idx !== -1 && argv[idx + 1]) return argv[idx + 1];
+  const eq = argv.find((a) => a.startsWith(name + "="));
+  return eq ? eq.slice(name.length + 1) : undefined;
+}
+
+async function pickScriptStreamUtxo(provider: any, scriptAddress: string, txHashFilter?: string) {
+  const utxos = await provider.fetchAddressUTxOs(scriptAddress);
+  if (!utxos || utxos.length === 0) {
+    throw new Error(`No hay UTxOs en la dirección del script: ${scriptAddress}`);
+  }
+  if (txHashFilter) {
+    const match = utxos.find((u: any) => (u?.input?.txHash ?? u?.txHash) === txHashFilter);
+    if (!match) {
+      throw new Error(`No se encontró UTxO con txHash ${txHashFilter} en ${scriptAddress}`);
+    }
+    return match;
+  }
+  return utxos[0];
+}
+
+async function runClaim(send: boolean, argv: string[]) {
+  const { env, provider, wallet, client } = await getContext();
+  const txHashFilter = getFlagValue(argv, "--tx-hash");
+  const nowRaw = getFlagValue(argv, "--now-ms");
+  const amountRaw = getFlagValue(argv, "--amount");
+  const nowMs = nowRaw ? BigInt(nowRaw) : BigInt(Date.now());
+
+  const scriptAddress = getStreamVaultAddress(env.networkId);
+  const utxo = await pickScriptStreamUtxo(provider, scriptAddress, txHashFilter);
+  const plutusData = utxo?.output?.plutusData;
+  if (!plutusData) {
+    throw new Error("El UTxO del script no tiene inline plutusData.");
+  }
+
+  const datum = deserializeStreamDatum(plutusData);
+  const claimInfo = calculateClaimableAmount(datum, nowMs);
+  const amountLovelace = amountRaw ? BigInt(amountRaw) : claimInfo.claimable;
+
+  const recipientAddress = await wallet.getChangeAddress();
+  const recipientPkh = addressToPubKeyHash(recipientAddress);
+
+  console.log("=== StreamVault Claim Stream ===");
+  console.log("Mode:             ", send ? "LIVE SUBMIT (--send)" : "DRY-RUN (agregá --send para enviar)");
+  console.log("Script Address:   ", scriptAddress);
+  console.log("UTxO:             ", `${utxo.input.txHash}#${utxo.input.outputIndex}`);
+  console.log("Locked (lov):     ", sumStreamLovelace([utxo]).toString());
+  console.log("Vested (lov):     ", claimInfo.vested.toString());
+  console.log("Claimable (lov):  ", claimInfo.claimable.toString());
+  console.log("Amount to claim:  ", amountLovelace.toString());
+  console.log("Recipient PKH:    ", recipientPkh);
+
+  if (!send) {
+    console.log("Dry-run OK. Si amountLovelace > 0 y coincide con la ventana temporal, podés ejecutar con --send.");
+    return;
+  }
+
+  const built = await client.buildClaimStreamTx({
+    recipientWallet: wallet,
+    recipientAddress,
+    recipientPkh,
+    streamUtxo: utxo,
+    datum,
+    amountLovelace,
+    nowMs,
+  });
+
+  const signed = await built.sign();
+  const txHash = await signed.submit();
+  console.log("Claim enviado en preprod. TxHash:", txHash);
+}
+
+async function runCancel(send: boolean, argv: string[]) {
+  const { env, provider, wallet, client } = await getContext();
+  const txHashFilter = getFlagValue(argv, "--tx-hash");
+  const nowRaw = getFlagValue(argv, "--now-ms");
+  const nowMs = nowRaw ? BigInt(nowRaw) : BigInt(Date.now());
+
+  const scriptAddress = getStreamVaultAddress(env.networkId);
+  const utxo = await pickScriptStreamUtxo(provider, scriptAddress, txHashFilter);
+  const plutusData = utxo?.output?.plutusData;
+  if (!plutusData) {
+    throw new Error("El UTxO del script no tiene inline plutusData.");
+  }
+
+  const datum = deserializeStreamDatum(plutusData);
+  const lockedLovelace = sumStreamLovelace([utxo]);
+  const split = calculateCancellationSplit(datum, lockedLovelace, nowMs);
+
+  const senderAddress = await wallet.getChangeAddress();
+  const senderPkh = addressToPubKeyHash(senderAddress);
+  const recipientAddress = senderAddress;
+
+  console.log("=== StreamVault Cancel Stream ===");
+  console.log("Mode:             ", send ? "LIVE SUBMIT (--send)" : "DRY-RUN (agregá --send para enviar)");
+  console.log("Script Address:   ", scriptAddress);
+  console.log("UTxO:             ", `${utxo.input.txHash}#${utxo.input.outputIndex}`);
+  console.log("Locked (lov):     ", lockedLovelace.toString());
+  console.log("Cancelable:       ", datum.cancelable);
+  console.log("Recipient payout: ", split.recipientPayout.toString());
+  console.log("Sender refund:    ", split.senderRefund.toString());
+  console.log("Sender PKH:       ", senderPkh);
+
+  if (!send) {
+    console.log("Dry-run OK. Verificá los montos y ejecutá con --send para enviar en preprod.");
+    return;
+  }
+
+  const built = await client.buildCancelStreamTx({
+    senderWallet: wallet,
+    senderAddress,
+    senderPkh,
+    recipientAddress,
+    streamUtxo: utxo,
+    datum,
+    nowMs,
+  });
+
+  const signed = await built.sign();
+  const txHash = await signed.submit();
+  console.log("Cancel enviado en preprod. TxHash:", txHash);
+}
+
 async function main() {
   const { action, send } = parseArgs(process.argv.slice(2));
   switch (action) {
@@ -191,8 +318,14 @@ async function main() {
     case "math":
       runMathPreview();
       break;
+    case "claim":
+      await runClaim(send, process.argv.slice(3));
+      break;
+    case "cancel":
+      await runCancel(send, process.argv.slice(3));
+      break;
     default:
-      console.log("Comandos disponibles: info | create-demo [--send] | math");
+      console.log("Comandos disponibles: info | create-demo [--send] | claim [--tx-hash <hash>] [--amount <lov>] [--now-ms <ms>] [--send] | cancel [--tx-hash <hash>] [--now-ms <ms>] [--send] | math");
   }
 }
 
